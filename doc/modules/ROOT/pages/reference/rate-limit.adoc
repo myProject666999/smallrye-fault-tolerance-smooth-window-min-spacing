@@ -12,6 +12,7 @@ Invocations that would exceed the limit are rejected with an exception of type `
 
 Additionally, it is possible to define minimum spacing between invocations.
 For example, with minimum spacing of 1 second, if a second invocation happens 500 millis after the first, it is rejected even if the limit would not be exceeded yet.
+How rejected invocations interact with the minimum spacing depends on the type of the time window; see <<type>> below.
 
 Rate limit is superficially similar to a bulkhead (concurrency limit), but is in fact quite different.
 Bulkhead limits the number of executions happening concurrently at any point in time.
@@ -85,7 +86,9 @@ Type: `long` + `ChronoUnit`
 Default: `0 seconds`
 
 The minimum spacing between two consecutive invocations.
+Whether rejected invocations count for this check depends on the type of the time window; see <<type>>.
 
+[[type]]
 === `type`
 
 Type: `RateLimitType`
@@ -111,6 +114,10 @@ This kind of rate limiting is also called _token bucket_ or _leaky bucket (as a 
 
 With fixed and rolling time windows, rejected invocations always count towards the limit, so if a caller continuously invokes the guarded method faster than the configuration allows, all invocations are rejected until the caller slows down.
 With smooth time windows, rejected invocations do not count towards the recent rate of invocations.
+
+The same distinction applies to the minimum spacing.
+With fixed and rolling time windows, every rejected invocation also becomes the reference point for the minimum spacing check, so a caller that retries sooner than the minimum spacing allows is rejected until a retry happens at least the minimum spacing after the previous attempt.
+With smooth time windows, rejected invocations do not affect the minimum spacing check, which is always measured from the last permitted invocation.
 
 Example usage:
 

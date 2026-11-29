@@ -27,7 +27,7 @@ final class FixedWindow implements TimeWindow {
     }
 
     @Override
-    public synchronized long record() {
+    public synchronized Decision recordDecision() {
         long now = stopwatch.elapsedTimeInMillis();
         if (now >= nextRefresh) {
             currentPermits = maxInvocations;
@@ -36,17 +36,22 @@ final class FixedWindow implements TimeWindow {
             nextRefresh += timeWindowInMillis * (1 + (now - nextRefresh) / timeWindowInMillis);
         }
 
-        long result = currentPermits > 0 ? 0 : nextRefresh - now;
+        // rejected invocations of a fixed window always count towards the limit and always
+        // become the "last invocation", so a caller retrying too fast keeps being rejected
+        boolean permitsExhausted = currentPermits <= 0;
+        long result = permitsExhausted ? nextRefresh - now : 0;
+        boolean minSpacingViolated = false;
         if (result == 0 && minSpacingInMillis != 0) {
             long timeFromPrevious = now - lastInvocation;
             if (timeFromPrevious < minSpacingInMillis) {
                 result = minSpacingInMillis - timeFromPrevious;
+                minSpacingViolated = true;
             }
         }
 
         currentPermits--;
         lastInvocation = now;
 
-        return result;
+        return new Decision(result, permitsExhausted, minSpacingViolated);
     }
 }

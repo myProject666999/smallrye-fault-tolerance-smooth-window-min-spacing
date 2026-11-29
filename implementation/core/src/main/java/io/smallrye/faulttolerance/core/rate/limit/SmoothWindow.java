@@ -30,7 +30,7 @@ final class SmoothWindow implements TimeWindow {
     }
 
     @Override
-    public synchronized long record() {
+    public synchronized Decision recordDecision() {
         long now = stopwatch.elapsedTimeInMillis();
 
         double permitsToRefresh = (now - lastPermitRefresh) * refreshPermitsPerMillis;
@@ -39,19 +39,23 @@ final class SmoothWindow implements TimeWindow {
             lastPermitRefresh = now;
         }
 
-        long result = currentPermits >= 1.0 ? 0 : Math.round((1.0 - currentPermits) * millisToRefreshOnePermit);
-        if (result == 0 && minSpacingInMillis != 0) {
+        long retryAfterForPermits = currentPermits >= 1.0 ? 0 : Math.round((1.0 - currentPermits) * millisToRefreshOnePermit);
+        long retryAfterForMinSpacing = 0;
+        if (minSpacingInMillis != 0) {
             long timeFromPrevious = now - lastInvocation;
             if (timeFromPrevious < minSpacingInMillis) {
-                result = minSpacingInMillis - timeFromPrevious;
+                retryAfterForMinSpacing = minSpacingInMillis - timeFromPrevious;
             }
         }
 
+        // if both constraints are violated, the caller has to wait for the later one to be satisfied
+        long result = Math.max(retryAfterForPermits, retryAfterForMinSpacing);
         if (result == 0) {
             currentPermits--;
+            // rejected invocations don't count towards the rate nor towards the minimum spacing
+            lastInvocation = now;
         }
-        lastInvocation = now;
 
-        return result;
+        return new Decision(result, retryAfterForPermits != 0, retryAfterForMinSpacing != 0);
     }
 }

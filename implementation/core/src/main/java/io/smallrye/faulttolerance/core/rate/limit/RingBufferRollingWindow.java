@@ -27,7 +27,7 @@ final class RingBufferRollingWindow implements TimeWindow {
     }
 
     @Override
-    public synchronized long record() {
+    public synchronized Decision recordDecision() {
         long now = stopwatch.elapsedTimeInMillis();
         long validity = now - timeWindowInMillis; // all entries before or at this timestamp have expired
 
@@ -35,8 +35,11 @@ final class RingBufferRollingWindow implements TimeWindow {
             advanceTail();
         }
 
-        boolean isFull = isFull();
-        long result = !isFull ? 0 : timestamps[tail] - now + timeWindowInMillis;
+        // rejected invocations of a rolling window always count towards the limit and always
+        // become the "last invocation", so a caller retrying too fast keeps being rejected
+        boolean permitsExhausted = isFull();
+        long result = !permitsExhausted ? 0 : timestamps[tail] - now + timeWindowInMillis;
+        boolean minSpacingViolated = false;
 
         if (result == 0 && minSpacingInMillis != 0 && head >= 0) {
             long previous = timestamps[head];
@@ -44,17 +47,18 @@ final class RingBufferRollingWindow implements TimeWindow {
                 long timeFromPrevious = now - previous;
                 if (timeFromPrevious < minSpacingInMillis) {
                     result = minSpacingInMillis - timeFromPrevious;
+                    minSpacingViolated = true;
                 }
             }
         }
 
-        if (isFull) {
+        if (permitsExhausted) {
             advanceTail();
         }
         advanceHead();
         timestamps[head] = now;
 
-        return result;
+        return new Decision(result, permitsExhausted, minSpacingViolated);
     }
 
     private boolean isFull() {

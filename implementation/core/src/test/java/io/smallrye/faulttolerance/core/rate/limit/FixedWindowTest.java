@@ -249,4 +249,22 @@ public class FixedWindowTest {
         // 130
         assertThat(window.record()).isEqualTo(0);
     }
+
+    @Test
+    public void scenario8_minSpacingCountsRejectedInvocations() {
+        TimeWindow window = new FixedWindow(stopwatch, 10, 1000, 300);
+
+        // 0
+        assertThat(window.record()).isEqualTo(0);
+
+        stopwatch.setCurrentValue(200);
+
+        // 200
+        assertThat(window.record()).isEqualTo(100);
+
+        stopwatch.setCurrentValue(400);
+
+        // 400: the rejected attempt at 200 became the last invocation, so spacing is still violated
+        assertThat(window.record()).isEqualTo(100);
+    }
 }

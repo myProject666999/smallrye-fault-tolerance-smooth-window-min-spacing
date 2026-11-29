@@ -100,6 +100,10 @@ public @interface RateLimit {
      * Minimum time between two consecutive invocations.
      * If the time between two consecutive invocations is shorter, the second invocation is rejected.
      * <p>
+     * With fixed and rolling time windows, rejected invocations also count as invocations for the purpose
+     * of this check. With smooth time windows, rejected invocations do not count and the minimum time is
+     * always measured from the last permitted invocation.
+     * <p>
      * Value must be greater than or equal to {@code 0}.
      * When {@code 0}, the minimum time check is effectively disabled.
      *

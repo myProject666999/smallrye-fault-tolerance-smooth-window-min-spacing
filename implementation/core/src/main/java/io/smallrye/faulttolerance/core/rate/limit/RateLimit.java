@@ -45,8 +45,9 @@ public class RateLimit<V> implements FaultToleranceStrategy<V> {
         try {
             Completer<V> result = Completer.create();
 
-            long retryAfter = timeWindow.record();
-            if (retryAfter == 0) {
+            TimeWindow.Decision decision = timeWindow.recordDecision();
+            long retryAfter = decision.retryAfterMillis();
+            if (decision.permitted()) {
                 try {
                     LOG.trace("Task permitted by rate limit");
                     ctx.fireEvent(RateLimitEvents.DecisionMade.PERMITTED);
@@ -55,7 +56,10 @@ public class RateLimit<V> implements FaultToleranceStrategy<V> {
                     result.completeWithError(e);
                 }
             } else {
-                LOG.debugf("%s rate limit exceeded", description);
+                if (LOG.isDebugEnabled()) {
+                    LOG.debugf("%s rate limit exceeded (%s, retry after %d ms)", description,
+                            rejectionReason(decision), retryAfter);
+                }
                 ctx.fireEvent(RateLimitEvents.DecisionMade.REJECTED);
                 result.completeWithError(new RateLimitException(retryAfter, description + " rate limit exceeded"));
             }
@@ -63,6 +67,18 @@ public class RateLimit<V> implements FaultToleranceStrategy<V> {
             return result.future();
         } finally {
             LOG.trace("RateLimit finished");
+        }
+    }
+
+    private static String rejectionReason(TimeWindow.Decision decision) {
+        if (decision.permitsExhausted() && decision.minSpacingViolated()) {
+            return "rate exceeded and minimum spacing violated";
+        } else if (decision.permitsExhausted()) {
+            return "rate exceeded";
+        } else if (decision.minSpacingViolated()) {
+            return "minimum spacing violated";
+        } else {
+            return "unknown";
         }
     }
 }

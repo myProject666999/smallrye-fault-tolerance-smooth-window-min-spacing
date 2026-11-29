@@ -23,23 +23,26 @@ final class NaiveRollingWindow implements TimeWindow {
     }
 
     @Override
-    public synchronized long record() {
+    public synchronized Decision recordDecision() {
         long now = stopwatch.elapsedTimeInMillis();
         long validity = now - timeWindowInMillis; // all entries before or at this timestamp have expired
 
         timestamps.removeIf(it -> it <= validity);
 
-        long result = timestamps.size() < maxInvocations ? 0 : timestamps.get(0) - now + timeWindowInMillis;
+        boolean permitsExhausted = timestamps.size() >= maxInvocations;
+        long result = !permitsExhausted ? 0 : timestamps.get(0) - now + timeWindowInMillis;
+        boolean minSpacingViolated = false;
 
         if (result == 0 && minSpacingInMillis != 0 && !timestamps.isEmpty()) {
             long timeFromPrevious = now - timestamps.get(timestamps.size() - 1);
             if (timeFromPrevious < minSpacingInMillis) {
                 result = minSpacingInMillis - timeFromPrevious;
+                minSpacingViolated = true;
             }
         }
 
         timestamps.add(now);
 
-        return result;
+        return new Decision(result, permitsExhausted, minSpacingViolated);
     }
 }
